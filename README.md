@@ -41,6 +41,8 @@ outstanding.
   icon, bold title, accent border, never steals focus, clicks pass through,
   fades in/out gently, and hides as soon as a blink is detected (or after the
   configured auto-dismiss duration, default 2.5 s).
+- Figma-derived eye mark used in the menu bar (dimmed when paused/stopped or in
+  replay mode), as the accent-tinted nudge icon, and as the app icon.
 - **Blink Interval** and **Dismiss After** menu-bar submenus with presets plus
   a **Custom…** numeric field, so both timers can be changed without restarting.
 - One-click **Pause Blinko / Resume Blinko**; nothing fires while paused.
@@ -105,6 +107,13 @@ Apple Development identity instead of ad-hoc:
 
 ```sh
 CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)" ./Scripts/build-app.sh
+```
+
+After changing `Blinko Logo.png`, regenerate the derived UI images and app icon
+before building:
+
+```sh
+swift Scripts/make-logo-assets.swift
 ```
 
 ### Memory hot-path optimizations

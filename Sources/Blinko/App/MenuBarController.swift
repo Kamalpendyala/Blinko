@@ -62,8 +62,7 @@ final class MenuBarController: NSObject {
         super.init()
 
         if let button = statusItem.button {
-            button.image = NSImage(systemSymbolName: "eye", accessibilityDescription: "Blinko")
-            button.image?.isTemplate = true
+            button.image = BlinkoLogo.template(pointSize: 20)
             button.toolTip = "Blinko"
         }
 
@@ -375,7 +374,7 @@ final class MenuBarController: NSObject {
     func update(snapshot: MonitorSnapshot) {
         lastSnapshot = snapshot
         let active = snapshot.isRunning && !snapshot.isPaused && !snapshot.cameraDenied
-        setIcon(active ? "eye" : "eye.slash", toolTip: snapshot.status)
+        setIcon(active: active, toolTip: snapshot.status)
 
         pauseItem.title = snapshot.isPaused ? "Resume Blinko" : "Pause Blinko"
         pauseItem.isEnabled = snapshot.isRunning
@@ -423,7 +422,7 @@ final class MenuBarController: NSObject {
 
     /// Replay is a diagnostic mode: no camera, no reminders.
     func showReplayMode() {
-        setIcon("eye.slash", toolTip: "Blinko — replay mode")
+        setIcon(active: false, toolTip: "Blinko — replay mode")
         statusLineItem.title = "Replay mode — reminders off"
         pauseItem.isEnabled = false
         eyeBreakItem.isHidden = true
@@ -451,10 +450,9 @@ final class MenuBarController: NSObject {
         layer.add(animation, forKey: "blinko.pulse")
     }
 
-    private func setIcon(_ symbol: String, toolTip: String) {
+    private func setIcon(active: Bool, toolTip: String) {
         guard let button = statusItem.button else { return }
-        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Blinko")
-        button.image?.isTemplate = true
+        button.image = BlinkoLogo.template(pointSize: 20, dimmed: !active)
         button.toolTip = toolTip
     }
 

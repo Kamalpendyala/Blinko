@@ -14,6 +14,10 @@ rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 cp "$BIN_DIR/Blinko" "$APP_DIR/Contents/MacOS/Blinko"
 cp Resources/Info.plist "$APP_DIR/Contents/Info.plist"
+cp Resources/AppIcon.icns "$APP_DIR/Contents/Resources/AppIcon.icns"
+# SwiftPM puts target resources in a sibling bundle; Bundle.module looks for it
+# inside Contents/Resources at runtime.
+cp -R "$BIN_DIR/Blinko_Blinko.bundle" "$APP_DIR/Contents/Resources/"
 
 codesign \
     --force \

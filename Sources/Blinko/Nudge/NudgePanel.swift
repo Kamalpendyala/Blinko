@@ -47,8 +47,7 @@ final class NudgePanel: NSPanel {
         iconBackground.layer?.cornerRadius = 46
         iconBackground.translatesAutoresizingMaskIntoConstraints = false
 
-        iconView.image = NSImage(systemSymbolName: "eye.fill", accessibilityDescription: nil)
-        iconView.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 46, weight: .medium)
+        iconView.image = BlinkoLogo.template(pointSize: 52)
         iconView.translatesAutoresizingMaskIntoConstraints = false
         iconBackground.addSubview(iconView)
 

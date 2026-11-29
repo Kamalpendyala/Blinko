@@ -15,7 +15,11 @@ let package = Package(
     ],
     targets: [
         .target(name: "BlinkoCore"),
-        .executableTarget(name: "Blinko", dependencies: ["BlinkoCore"]),
+        .executableTarget(
+            name: "Blinko",
+            dependencies: ["BlinkoCore"],
+            resources: [.process("Assets")]
+        ),
         .testTarget(
             name: "BlinkoCoreTests",
             dependencies: [

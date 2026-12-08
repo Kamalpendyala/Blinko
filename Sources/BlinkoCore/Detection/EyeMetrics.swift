@@ -22,6 +22,10 @@ public struct EyeSample: Equatable {
     public let reason: EyeSampleInvalidReason?
     public let leftRatio: Double?
     public let rightRatio: Double?
+    /// Normalized face-box height for a valid frame, used as a distance proxy.
+    public let faceHeight: Double?
+    /// Normalized face-box centre Y, retained for the optional slouch signal.
+    public let faceCenterY: Double?
 
     public init(
         timestamp: TimeInterval,
@@ -29,7 +33,9 @@ public struct EyeSample: Equatable {
         valid: Bool,
         reason: EyeSampleInvalidReason? = nil,
         leftRatio: Double? = nil,
-        rightRatio: Double? = nil
+        rightRatio: Double? = nil,
+        faceHeight: Double? = nil,
+        faceCenterY: Double? = nil
     ) {
         self.timestamp = timestamp
         self.openness = openness
@@ -37,6 +43,8 @@ public struct EyeSample: Equatable {
         self.reason = reason
         self.leftRatio = leftRatio
         self.rightRatio = rightRatio
+        self.faceHeight = faceHeight
+        self.faceCenterY = faceCenterY
     }
 
     public static func invalid(timestamp: TimeInterval, reason: EyeSampleInvalidReason) -> EyeSample {
@@ -131,13 +139,17 @@ public struct EyeMetrics {
             return .invalid(timestamp: timestamp, reason: .degenerateLandmarks)
         }
 
+        let faceHeight = Double(box.height)
+        let faceCenterY = Double(box.midY)
         return EyeSample(
             timestamp: timestamp,
             openness: openness,
             valid: true,
             reason: nil,
             leftRatio: left,
-            rightRatio: right
+            rightRatio: right,
+            faceHeight: faceHeight.isFinite ? faceHeight : nil,
+            faceCenterY: faceCenterY.isFinite ? faceCenterY : nil
         )
     }
 

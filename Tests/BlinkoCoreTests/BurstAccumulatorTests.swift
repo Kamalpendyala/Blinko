@@ -35,4 +35,22 @@ struct BurstAccumulatorTests {
         let summary = try #require(accumulator.finish(at: 5))
         #expect(abs(summary.validSeconds - 0.1) < 0.0001)
     }
+
+    @Test("PD-09 face height and centre Y medians exclude invalid frames")
+    func faceMetricMedians() throws {
+        let accumulator = BurstAccumulator(maxGap: 0.1)
+        accumulator.begin(at: 0)
+        accumulator.record(Fixtures.sample(0, 0.3, faceHeight: 0.3, faceCenterY: 0.4))
+        accumulator.record(Fixtures.sample(0.033, 0.3, faceHeight: 0.5, faceCenterY: 0.5))
+        accumulator.record(
+            Fixtures.sample(0.066, nil, valid: false, faceHeight: 9, faceCenterY: 9)
+        )
+        accumulator.record(Fixtures.sample(0.1, 0.3, faceHeight: 0.4, faceCenterY: 0.5))
+        accumulator.record(Fixtures.sample(0.133, 0.3, faceHeight: 0.6, faceCenterY: 0.6))
+
+        let summary = try #require(accumulator.finish(at: 0.2))
+        #expect(abs((summary.faceHeightMedian ?? 0) - 0.45) < 1e-9)
+        #expect(abs((summary.faceCenterYMedian ?? 0) - 0.5) < 1e-9)
+        #expect(accumulator.finish(at: 0.3) == nil)
+    }
 }

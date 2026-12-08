@@ -79,6 +79,8 @@ public struct Settings: Codable, Equatable {
     public var eyeBreakIntervalSeconds: Double
     /// How long the look-away card stays up (default 20 seconds).
     public var eyeBreakRestSeconds: Double
+    /// Single static card or a short guided routine.
+    public var eyeBreakStyle: EyeBreakStyle
     public var soundEnabled: Bool
     /// Last requested login-item state. `SMAppService` remains the source of
     /// truth; this only remembers what the user asked for across launches.
@@ -86,6 +88,15 @@ public struct Settings: Codable, Equatable {
     /// Baseline captured by the guided calibration flow, if any.
     public var calibrationBaseline: Double?
     public var calibrationDate: Date?
+    /// Posture reminders are off until a calibration captured a face-height
+    /// baseline for the active camera.
+    public var postureRemindersEnabled: Bool
+    public var postureSensitivity: PostureSensitivity
+    public var postureBaselineHeight: Double?
+    public var postureBaselineCenterY: Double?
+    /// The camera the posture baseline was captured with, so a different
+    /// webcam does not silently reuse a stale distance baseline.
+    public var postureBaselineCameraID: String?
 
     public init(
         paused: Bool = false,
@@ -100,10 +111,16 @@ public struct Settings: Codable, Equatable {
         eyeBreaksEnabled: Bool = true,
         eyeBreakIntervalSeconds: Double = 20 * 60,
         eyeBreakRestSeconds: Double = 20,
+        eyeBreakStyle: EyeBreakStyle = .guided,
         soundEnabled: Bool = false,
         launchAtLogin: Bool = false,
         calibrationBaseline: Double? = nil,
-        calibrationDate: Date? = nil
+        calibrationDate: Date? = nil,
+        postureRemindersEnabled: Bool = false,
+        postureSensitivity: PostureSensitivity = .medium,
+        postureBaselineHeight: Double? = nil,
+        postureBaselineCenterY: Double? = nil,
+        postureBaselineCameraID: String? = nil
     ) {
         self.paused = paused
         self.burstSeconds = burstSeconds
@@ -116,10 +133,16 @@ public struct Settings: Codable, Equatable {
         self.eyeBreaksEnabled = eyeBreaksEnabled
         self.eyeBreakIntervalSeconds = eyeBreakIntervalSeconds
         self.eyeBreakRestSeconds = eyeBreakRestSeconds
+        self.eyeBreakStyle = eyeBreakStyle
         self.soundEnabled = soundEnabled
         self.launchAtLogin = launchAtLogin
         self.calibrationBaseline = calibrationBaseline
         self.calibrationDate = calibrationDate
+        self.postureRemindersEnabled = postureRemindersEnabled
+        self.postureSensitivity = postureSensitivity
+        self.postureBaselineHeight = postureBaselineHeight
+        self.postureBaselineCenterY = postureBaselineCenterY
+        self.postureBaselineCameraID = postureBaselineCameraID
     }
 
     public init(from decoder: Decoder) throws {
@@ -150,12 +173,34 @@ public struct Settings: Codable, Equatable {
             Double.self,
             forKey: .eyeBreakRestSeconds
         ) ?? defaults.eyeBreakRestSeconds
+        eyeBreakStyle = try container.decodeIfPresent(EyeBreakStyle.self, forKey: .eyeBreakStyle)
+            ?? defaults.eyeBreakStyle
         soundEnabled = try container.decodeIfPresent(Bool.self, forKey: .soundEnabled)
             ?? defaults.soundEnabled
         launchAtLogin = try container.decodeIfPresent(Bool.self, forKey: .launchAtLogin)
             ?? defaults.launchAtLogin
         calibrationBaseline = try container.decodeIfPresent(Double.self, forKey: .calibrationBaseline)
         calibrationDate = try container.decodeIfPresent(Date.self, forKey: .calibrationDate)
+        postureRemindersEnabled = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .postureRemindersEnabled
+        ) ?? defaults.postureRemindersEnabled
+        postureSensitivity = try container.decodeIfPresent(
+            PostureSensitivity.self,
+            forKey: .postureSensitivity
+        ) ?? defaults.postureSensitivity
+        postureBaselineHeight = try container.decodeIfPresent(
+            Double.self,
+            forKey: .postureBaselineHeight
+        )
+        postureBaselineCenterY = try container.decodeIfPresent(
+            Double.self,
+            forKey: .postureBaselineCenterY
+        )
+        postureBaselineCameraID = try container.decodeIfPresent(
+            String.self,
+            forKey: .postureBaselineCameraID
+        )
     }
 }
 
@@ -299,13 +344,42 @@ public struct DailyAggregate: Codable, Equatable {
     public var date: Date
     public var validSeconds: Double
     public var blinkCount: Int
+    /// Blink and eye-break cards (Phase B/E meaning preserved).
     public var nudgeCount: Int
+    /// Posture cards, kept separate so `nudgeCount` keeps its earlier meaning.
+    public var postureCount: Int
 
-    public init(date: Date, validSeconds: Double, blinkCount: Int, nudgeCount: Int) {
+    enum CodingKeys: String, CodingKey {
+        case date
+        case validSeconds
+        case blinkCount
+        case nudgeCount
+        case postureCount
+    }
+
+    public init(
+        date: Date,
+        validSeconds: Double,
+        blinkCount: Int,
+        nudgeCount: Int,
+        postureCount: Int = 0
+    ) {
         self.date = date
         self.validSeconds = validSeconds
         self.blinkCount = blinkCount
         self.nudgeCount = nudgeCount
+        self.postureCount = postureCount
+    }
+
+    /// Tolerant decode: Phase H adds `postureCount` without a schema bump, so
+    /// older rows simply default it to zero.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        date = try container.decode(Date.self, forKey: .date)
+        validSeconds = try container.decodeIfPresent(Double.self, forKey: .validSeconds) ?? 0
+        blinkCount = try container.decodeIfPresent(Int.self, forKey: .blinkCount) ?? 0
+        nudgeCount = try container.decodeIfPresent(Int.self, forKey: .nudgeCount) ?? 0
+        postureCount = try container.decodeIfPresent(Int.self, forKey: .postureCount) ?? 0
     }
 }
 

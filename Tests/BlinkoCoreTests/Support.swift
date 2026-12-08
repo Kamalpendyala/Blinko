@@ -47,13 +47,17 @@ enum Fixtures {
     static func sample(
         _ timestamp: TimeInterval,
         _ openness: Double?,
-        valid: Bool = true
+        valid: Bool = true,
+        faceHeight: Double? = nil,
+        faceCenterY: Double? = nil
     ) -> EyeSample {
         EyeSample(
             timestamp: timestamp,
             openness: openness,
             valid: valid,
-            reason: valid ? nil : .noFace
+            reason: valid ? nil : .noFace,
+            faceHeight: faceHeight,
+            faceCenterY: faceCenterY
         )
     }
 

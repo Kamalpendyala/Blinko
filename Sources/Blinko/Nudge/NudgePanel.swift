@@ -14,6 +14,7 @@ final class NudgePanel: NSPanel {
     private let titleLabel = NSTextField(labelWithString: "Time to blink")
     private let subtitleLabel = NSTextField(labelWithString: "")
     private var showGeneration = 0
+    private var currentEyeBreakStyle: EyeBreakStyle = .guided
 
     init() {
         super.init(
@@ -91,7 +92,14 @@ final class NudgePanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    func update(reason: NudgeReason, restSeconds: TimeInterval = 20) {
+    func update(
+        reason: NudgeReason,
+        restSeconds: TimeInterval = 20,
+        eyeBreakStyle: EyeBreakStyle = .guided
+    ) {
+        currentEyeBreakStyle = eyeBreakStyle
+        stopBreathingPulse()
+
         switch reason {
         case .noBlink:
             titleLabel.stringValue = "Time to blink"
@@ -101,12 +109,64 @@ final class NudgePanel: NSPanel {
             titleLabel.stringValue = "Blink"
             subtitleLabel.stringValue = "You have blinked less than usual."
             apply(accent: .systemBlue)
+        case .posture:
+            titleLabel.stringValue = "Sit up"
+            subtitleLabel.stringValue = "You're leaning in. Sit back and relax your shoulders."
+            apply(accent: .systemGreen)
         case .eyeBreak:
-            titleLabel.stringValue = "Look away"
-            subtitleLabel.stringValue =
-                "20-20-20: focus on something ~20 feet away for \(Self.secondsText(restSeconds))."
-            apply(accent: .systemTeal)
+            let plan = BreakRoutine().plan(restSeconds: restSeconds)
+            if eyeBreakStyle == .guided, plan.count > 1, let first = plan.first {
+                apply(step: first)
+                apply(accent: .systemTeal)
+                startBreathingPulse()
+            } else {
+                titleLabel.stringValue = "Look away"
+                subtitleLabel.stringValue =
+                    "20-20-20: focus on something ~20 feet away for \(Self.secondsText(restSeconds))."
+                apply(accent: .systemTeal)
+            }
         }
+    }
+
+    /// Moves a guided eye-break card to the next pre-planned step. The panel
+    /// does not own the schedule; `NudgePresenter` calls this.
+    func showStep(_ step: BreakStep) {
+        guard currentEyeBreakStyle == .guided else { return }
+        apply(step: step)
+    }
+
+    private func apply(step: BreakStep) {
+        switch step.kind {
+        case .lookAway:
+            titleLabel.stringValue = "Look far away"
+            subtitleLabel.stringValue = "Focus on something about 20 feet away."
+        case .blinkSlowly:
+            titleLabel.stringValue = "Blink slowly"
+            subtitleLabel.stringValue = "Close your eyes gently, then open. Repeat a few times."
+        case .relax:
+            titleLabel.stringValue = "Relax"
+            subtitleLabel.stringValue = "Drop your shoulders and unclench your jaw."
+        }
+    }
+
+    /// A slow scale pulse on the icon disc, driven by Core Animation so it does
+    /// not run on the app's main thread. Reduce Motion keeps the card static.
+    private func startBreathingPulse() {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        guard let layer = iconBackground.layer else { return }
+
+        let pulse = CABasicAnimation(keyPath: "transform.scale")
+        pulse.fromValue = 1.0
+        pulse.toValue = 1.06
+        pulse.duration = 2.5
+        pulse.autoreverses = true
+        pulse.repeatCount = .infinity
+        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        layer.add(pulse, forKey: "blinko.breath")
+    }
+
+    private func stopBreathingPulse() {
+        iconBackground.layer?.removeAnimation(forKey: "blinko.breath")
     }
 
     /// Matches the card's lifetime when the rest duration is not the default.
@@ -148,6 +208,7 @@ final class NudgePanel: NSPanel {
     func hide() {
         guard isVisible else { return }
 
+        stopBreathingPulse()
         let generation = showGeneration
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.35

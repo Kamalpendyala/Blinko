@@ -24,6 +24,9 @@ public final class CameraFrameSource: NSObject, FrameSource {
     private let stateLock = NSLock()
     private var running = false
     private var configured = false
+    /// Stable identifier of the configured camera, used to invalidate a
+    /// posture baseline captured with a different device.
+    public private(set) var deviceID: String?
 
     public override init() {
         super.init()
@@ -104,6 +107,7 @@ public final class CameraFrameSource: NSObject, FrameSource {
         guard let device else {
             throw FrameSourceError.cameraUnavailable
         }
+        deviceID = device.uniqueID
 
         let input: AVCaptureDeviceInput
         do {

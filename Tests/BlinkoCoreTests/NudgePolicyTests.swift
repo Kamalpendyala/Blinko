@@ -75,6 +75,18 @@ struct NudgePolicyTests {
         #expect(policy.evaluate(rate: 5, now: 300) == .nudge(.lowRate))
     }
 
+    @Test("Cards declare blink dismissal and deadline ownership per reason")
+    func perReasonBehavior() {
+        #expect(NudgeReason.noBlink.dismissesOnBlink)
+        #expect(NudgeReason.lowRate.dismissesOnBlink)
+        #expect(!NudgeReason.eyeBreak.dismissesOnBlink)
+        #expect(!NudgeReason.posture.dismissesOnBlink)
+
+        #expect(!NudgeReason.noBlink.usesMonitorDeadline)
+        #expect(NudgeReason.eyeBreak.usesMonitorDeadline)
+        #expect(!NudgeReason.posture.usesMonitorDeadline)
+    }
+
     @Test("NP-06 suppression never nudges and clears the streak")
     func np06Suppression() {
         let suppressions: [NudgeSuppression] = [

@@ -98,6 +98,18 @@ struct EyeMetricsTests {
         #expect(rolled.reason == .faceRotated)
     }
 
+    @Test("EM-06 valid samples expose the face box as a distance proxy")
+    func em06FaceGeometry() throws {
+        let sample = metrics.evaluate(Fixtures.observation(timestamp: 0, ratio: 0.3))
+        #expect(sample.valid)
+        #expect(abs((sample.faceHeight ?? 0) - 0.4) < 1e-9)
+        #expect(abs((sample.faceCenterY ?? 0) - 0.45) < 1e-9)
+
+        let invalid = metrics.evaluate(.noFace(timestamp: 1))
+        #expect(invalid.faceHeight == nil)
+        #expect(invalid.faceCenterY == nil)
+    }
+
     @Test("No face is reported without touching the ratios")
     func noFaceIsInvalid() {
         let sample = metrics.evaluate(.noFace(timestamp: 1.5))

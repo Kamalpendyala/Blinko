@@ -113,11 +113,17 @@ final class SettingsModel: ObservableObject {
     func update(calibration: CalibrationState) {
         self.calibration = calibration
         switch calibration {
-        case let .completed(baseline):
+        case let .completed(baseline, faceHeightBaseline, faceCenterYBaseline, cameraID):
             draft.calibrationBaseline = baseline
             draft.calibrationDate = Date()
+            draft.postureBaselineHeight = faceHeightBaseline
+            draft.postureBaselineCenterY = faceCenterYBaseline
+            draft.postureBaselineCameraID = cameraID
             applied.calibrationBaseline = baseline
             applied.calibrationDate = draft.calibrationDate
+            applied.postureBaselineHeight = faceHeightBaseline
+            applied.postureBaselineCenterY = faceCenterYBaseline
+            applied.postureBaselineCameraID = cameraID
             statusMessage = String(format: "Calibration saved — baseline %.3f.", baseline)
         case let .failed(message):
             statusMessage = message

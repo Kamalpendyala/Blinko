@@ -9,17 +9,26 @@ public struct BurstSummary: Equatable {
     public let endedAt: TimeInterval
     public let validSeconds: Double
     public let blinkCount: Int
+    /// Median normalized face-box height over valid frames, when available.
+    /// Never persisted; used by the posture policy.
+    public let faceHeightMedian: Double?
+    /// Median normalized face-box centre Y over valid frames, when available.
+    public let faceCenterYMedian: Double?
 
     public init(
         startedAt: TimeInterval,
         endedAt: TimeInterval,
         validSeconds: Double,
-        blinkCount: Int
+        blinkCount: Int,
+        faceHeightMedian: Double? = nil,
+        faceCenterYMedian: Double? = nil
     ) {
         self.startedAt = startedAt
         self.endedAt = endedAt
         self.validSeconds = validSeconds.isFinite ? max(0, validSeconds) : 0
         self.blinkCount = max(0, blinkCount)
+        self.faceHeightMedian = faceHeightMedian
+        self.faceCenterYMedian = faceCenterYMedian
     }
 
     public var duration: TimeInterval { max(0, endedAt - startedAt) }

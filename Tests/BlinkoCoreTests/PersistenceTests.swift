@@ -285,7 +285,25 @@ struct PersistenceTests {
         #expect(aggregates.count == 1)
         #expect(
             Set(aggregates[0].keys)
-                == Set(["date", "validSeconds", "blinkCount", "nudgeCount"])
+                == Set(["date", "validSeconds", "blinkCount", "nudgeCount", "postureCount"])
         )
+    }
+
+    @Test("DB-08 an older aggregate without postureCount decodes to zero")
+    func aggregateWithoutPostureCount() throws {
+        let legacy = """
+        {
+          "date": 1700000000,
+          "validSeconds": 42,
+          "blinkCount": 9,
+          "nudgeCount": 2
+        }
+        """
+        let decoded = try JSONDecoder().decode(
+            DailyAggregate.self,
+            from: Data(legacy.utf8)
+        )
+        #expect(decoded.postureCount == 0)
+        #expect(decoded.nudgeCount == 2)
     }
 }

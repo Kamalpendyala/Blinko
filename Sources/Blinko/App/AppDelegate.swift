@@ -204,11 +204,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         monitor.onSystemSuspend = { [weak self] in
             self?.nudgePresenter?.dismiss()
         }
-        monitor.onEyeBreakCardEnded = { [weak self] in
+        monitor.onEyeBreakCardEnded = { [weak self] completed in
             // A blink reminder may have replaced the break card mid-rest;
             // leave that card's own auto-dismiss timer alone.
-            guard self?.nudgePresenter?.currentReason == .eyeBreak else { return }
-            self?.nudgePresenter?.dismiss()
+            guard let self, self.nudgePresenter?.currentReason == .eyeBreak else { return }
+            if completed, self.monitor?.settings.soundEnabled == true,
+               let sound = NSSound(named: "Tink") {
+                sound.play()
+            }
+            self.nudgePresenter?.dismiss()
         }
         monitor.onSettingsChanged = { [weak self] settings in
             self?.persist(settings)
@@ -411,9 +415,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         persistTodayAggregate()
     }
 
-    private func recordNudge() {
+    private func recordNudge(reason: NudgeReason) {
         rollAggregateIfNeeded()
-        todayAggregate?.nudgeCount += 1
+        if reason == .posture {
+            todayAggregate?.postureCount += 1
+        } else {
+            todayAggregate?.nudgeCount += 1
+        }
         persistTodayAggregate()
     }
 
@@ -467,22 +475,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch reason {
         case .eyeBreak:
             dismissSeconds = monitor?.settings.eyeBreakRestSeconds ?? 20
-        case .noBlink, .lowRate:
+        case .noBlink, .lowRate, .posture:
             dismissSeconds = monitor?.settings.autoDismissSeconds ?? 2.5
         }
 
         nudgePresenter?.present(
             reason: reason,
             soundEnabled: monitor?.settings.soundEnabled ?? false,
-            autoDismissSeconds: dismissSeconds
+            autoDismissSeconds: dismissSeconds,
+            eyeBreakStyle: monitor?.settings.eyeBreakStyle ?? .guided
         )
         menuBar?.pulse()
-        recordNudge()
+        recordNudge(reason: reason)
 
         switch reason {
         case .noBlink: log("nudge: no blink for \(Int(monitor?.settings.noBlinkInterval ?? 0)) s")
         case .lowRate: log("nudge: low blink rate")
         case .eyeBreak: log("nudge: 20-20-20 eye break")
+        case .posture: log("nudge: sitting too close")
         }
     }
 

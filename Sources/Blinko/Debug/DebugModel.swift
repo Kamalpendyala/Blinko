@@ -33,6 +33,7 @@ final class DebugModel: ObservableObject {
     @Published private(set) var lowStreak = 0
     @Published private(set) var lowBurstsRequired = 3
     @Published private(set) var nudgeCount = 0
+    @Published private(set) var postureCount = 0
     @Published private(set) var isPaused = false
     @Published private(set) var monitorStatus = ""
     @Published private(set) var secondsSinceBlink: Double?
@@ -143,6 +144,7 @@ final class DebugModel: ObservableObject {
         lowStreak = monitor.lowStreak
         lowBurstsRequired = monitor.lowBurstsRequired
         nudgeCount = monitor.nudgeCount
+        postureCount = monitor.postureCount
         isPaused = monitor.isPaused
         monitorStatus = monitor.status
         secondsSinceBlink = monitor.secondsSinceBlink
@@ -181,6 +183,7 @@ final class DebugModel: ObservableObject {
         lastBurstRate = nil
         lowStreak = 0
         nudgeCount = 0
+        postureCount = 0
         isPaused = false
         monitorStatus = ""
         secondsSinceBlink = nil

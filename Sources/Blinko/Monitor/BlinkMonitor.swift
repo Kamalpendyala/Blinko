@@ -18,6 +18,8 @@ struct MonitorSnapshot: Equatable {
     var lowStreak: Int
     var lowBurstsRequired: Int
     var nudgeCount: Int
+    /// Posture cards, kept separate from blink and eye-break cards.
+    var postureCount: Int
     var status: String
 
     // Phase C: duty-cycle state. Times are monotonic seconds.
@@ -42,7 +44,12 @@ struct MonitorSnapshot: Equatable {
 enum CalibrationState: Equatable {
     case idle
     case collecting(progress: Double)
-    case completed(baseline: Double)
+    case completed(
+        baseline: Double,
+        faceHeightBaseline: Double?,
+        faceCenterYBaseline: Double?,
+        cameraID: String?
+    )
     case failed(String)
 }
 
@@ -105,6 +112,7 @@ final class BlinkMonitor {
 
     private let rateEstimator = RateEstimator()
     private let nudgePolicy = NudgePolicy()
+    private let posturePolicy = PosturePolicy()
     private let burst = BurstAccumulator()
     private let gapPolicy: BlinkGapPolicy
     /// Camera face presence first, keyboard/mouse as the implicit fallback.
@@ -126,6 +134,10 @@ final class BlinkMonitor {
     private var lastSnapshot: MonitorSnapshot?
     private var lastValidFaceAt: TimeInterval?
     private var deliveredNudgeCount = 0
+    private var deliveredPostureCount = 0
+    /// Camera used by the current capture session, for the posture baseline
+    /// camera guard.
+    private var activeCameraDeviceID: String?
 
     private var isAsleep = false
     private var areScreensAsleep = false
@@ -173,6 +185,10 @@ final class BlinkMonitor {
                 intervalSeconds: settings.intervalSeconds
             )
         )
+        self.posturePolicy.configure(
+            baselineHeight: settings.postureBaselineHeight,
+            sensitivity: settings.postureSensitivity
+        )
     }
 
     // MARK: - Lifecycle
@@ -186,8 +202,10 @@ final class BlinkMonitor {
         isPaused = settings.paused
         cameraDenied = false
         deliveredNudgeCount = 0
+        deliveredPostureCount = 0
         rateEstimator.reset()
         nudgePolicy.reset()
+        posturePolicy.reset()
         burst.reset()
         gapPolicy.reset()
         lastValidFaceAt = nil
@@ -275,6 +293,7 @@ final class BlinkMonitor {
         pipeline?.stopCamera()
         burst.reset()
         nudgePolicy.resetLowStreak()
+        posturePolicy.resetStreak()
         gapPolicy.reset()
         abandonEyeBreakRestIfNeeded()
         stopEyeBreakTimer()
@@ -297,6 +316,7 @@ final class BlinkMonitor {
         powerObserver.start()
         rateEstimator.reset()
         nudgePolicy.resetLowStreak()
+        posturePolicy.resetStreak()
         burst.reset()
         gapPolicy.reset()
         lastValidFaceAt = nil
@@ -539,6 +559,10 @@ final class BlinkMonitor {
                 at: clock.monotonicNow
             )
         }
+        posturePolicy.configure(
+            baselineHeight: newSettings.postureBaselineHeight,
+            sensitivity: newSettings.postureSensitivity
+        )
         scheduleEyeBreakEvaluation()
 
         settingsDidChange()
@@ -629,9 +653,21 @@ final class BlinkMonitor {
         pipeline?.detector.calibrate(with: collector.samples)
         settings.calibrationBaseline = baseline
         settings.calibrationDate = clock.now
+        settings.postureBaselineHeight = result.faceHeightBaseline
+        settings.postureBaselineCenterY = result.faceCenterYBaseline
+        settings.postureBaselineCameraID = activeCameraDeviceID
+        posturePolicy.configure(
+            baselineHeight: result.faceHeightBaseline,
+            sensitivity: settings.postureSensitivity
+        )
         gapPolicy.start(at: clock.monotonicNow)
         settingsDidChange()
-        onCalibrationState?(.completed(baseline: baseline))
+        onCalibrationState?(.completed(
+            baseline: baseline,
+            faceHeightBaseline: result.faceHeightBaseline,
+            faceCenterYBaseline: result.faceCenterYBaseline,
+            cameraID: activeCameraDeviceID
+        ))
         setStatus(String(format: "Calibrated — baseline %.3f.", baseline))
         publish()
     }
@@ -686,6 +722,11 @@ final class BlinkMonitor {
             pipeline = created
         }
         pipeline.startCamera()
+        let previousDevice = activeCameraDeviceID
+        activeCameraDeviceID = pipeline.cameraDeviceID
+        if previousDevice != activeCameraDeviceID {
+            posturePolicy.resetStreak()
+        }
     }
 
     private func handleCameraUnavailable(
@@ -693,6 +734,8 @@ final class BlinkMonitor {
         discardCamera: Bool = false
     ) {
         cameraDenied = true
+        activeCameraDeviceID = nil
+        posturePolicy.resetStreak()
         cancelTimers()
         abortCalibration(reason: "Camera unavailable during calibration.")
         stopCurrentBurst()
@@ -789,6 +832,26 @@ final class BlinkMonitor {
         guard let summary = burst.finish(at: now) else { return }
         rateEstimator.ingest(summary)
         onBurstCompleted?(summary)
+
+        guard settings.postureRemindersEnabled, summary.validSeconds >= 3 else {
+            posturePolicy.resetStreak()
+            return
+        }
+        guard let cameraID = activeCameraDeviceID,
+              let baselineID = settings.postureBaselineCameraID,
+              cameraID == baselineID else {
+            posturePolicy.resetStreak()
+            return
+        }
+
+        let decision = posturePolicy.evaluate(
+            faceHeight: summary.faceHeightMedian,
+            now: now,
+            suppression: currentSuppression(now: now, includeCameraUnavailable: false)
+        )
+        if case .nudge(.posture) = decision {
+            deliverNudge(.posture)
+        }
     }
 
     private func scheduleNextEvaluation() {
@@ -827,7 +890,11 @@ final class BlinkMonitor {
         burst.record(sample)
 
         if let collector = calibrationCollector, sample.valid, let openness = sample.openness {
-            collector.add(openness: openness)
+            collector.add(
+                openness: openness,
+                faceHeight: sample.faceHeight,
+                faceCenterY: sample.faceCenterY
+            )
         }
     }
 
@@ -997,6 +1064,7 @@ final class BlinkMonitor {
         scheduler.suspend(at: clock.monotonicNow)
         pipeline?.stopCamera()
         nudgePolicy.resetLowStreak()
+        posturePolicy.resetStreak()
         gapPolicy.reset()
         lastValidFaceAt = nil
         onSystemSuspend?()
@@ -1076,7 +1144,11 @@ final class BlinkMonitor {
     // MARK: - Nudges
 
     private func deliverNudge(_ reason: NudgeReason) {
-        deliveredNudgeCount += 1
+        if reason == .posture {
+            deliveredPostureCount += 1
+        } else {
+            deliveredNudgeCount += 1
+        }
         switch reason {
         case .noBlink:
             setStatus("Nudged: no blink for \(Int(settings.noBlinkInterval)) s.")
@@ -1084,6 +1156,8 @@ final class BlinkMonitor {
             setStatus("Nudged: blink rate stayed low.")
         case .eyeBreak:
             setStatus("Nudged: 20-20-20 eye break.")
+        case .posture:
+            setStatus("Nudged: sitting too close.")
         }
         onNudge?(reason)
         publish()
@@ -1112,6 +1186,7 @@ final class BlinkMonitor {
             lowStreak: nudgePolicy.lowStreak,
             lowBurstsRequired: nudgePolicy.config.lowBurstsRequired,
             nudgeCount: deliveredNudgeCount,
+            postureCount: deliveredPostureCount,
             status: status,
             isBursting: scheduler.isBursting,
             nextBurstAt: scheduler.nextBurstAt,

@@ -10,6 +10,7 @@ struct SettingsView: View {
             samplingSection
             reminderSection
             eyeBreakSection
+            postureSection
             calibrationSection
             dataSection
             saveSection
@@ -239,12 +240,51 @@ struct SettingsView: View {
         }
     }
 
+    private var postureSection: some View {
+        Section("Posture and distance") {
+            Toggle(
+                "Posture reminders",
+                isOn: $model.draft.postureRemindersEnabled
+            )
+            .disabled(model.draft.postureBaselineHeight == nil)
+
+            Picker("Sensitivity", selection: $model.draft.postureSensitivity) {
+                Text("Low").tag(PostureSensitivity.low)
+                Text("Medium").tag(PostureSensitivity.medium)
+                Text("High").tag(PostureSensitivity.high)
+            }
+            .pickerStyle(.segmented)
+            .disabled(model.draft.postureBaselineHeight == nil)
+
+            Text(
+                "Uses the face size already measured during sampling, so no extra "
+                + "camera use. Run Calibration while sitting the way you normally sit; "
+                + "posture reminders stay off until a face-height baseline exists. "
+                + "Recalibrate after changing camera or working at a very different "
+                + "screen angle."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+
+            if let height = model.draft.postureBaselineHeight {
+                LabeledContent("Saved face height") {
+                    Text(String(format: "%.3f", height))
+                        .monospacedDigit()
+                }
+            } else {
+                Text("No posture baseline yet — calibrate first.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private var calibrationSection: some View {
         Section("Calibration") {
             Text(
                 "Calibration records about five seconds of open-eye openness and sets "
-                + "the detector baseline. Keep your eyes open and face the camera in "
-                + "normal light."
+                + "the detector baseline. Sit the way you normally do, keep your eyes "
+                + "open, and face the camera in normal light."
             )
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -271,9 +311,13 @@ struct SettingsView: View {
                 Button("Cancel Calibration") {
                     model.cancelCalibration()
                 }
-            case let .completed(baseline):
+            case let .completed(baseline, faceHeightBaseline, _, _):
                 Text(String(format: "Complete — baseline %.3f.", baseline))
                     .foregroundStyle(.green)
+                if let faceHeightBaseline {
+                    Text(String(format: "Posture baseline — face height %.3f.", faceHeightBaseline))
+                        .foregroundStyle(.green)
+                }
             case let .failed(message):
                 Text(message)
                     .foregroundStyle(.red)
@@ -297,7 +341,8 @@ struct SettingsView: View {
             if let today = model.today {
                 Text(
                     "Today: \(Int(today.validSeconds.rounded())) s with a valid face, "
-                    + "\(today.blinkCount) blinks, \(today.nudgeCount) nudges."
+                    + "\(today.blinkCount) blinks, \(today.nudgeCount) nudges, "
+                    + "\(today.postureCount) posture reminders."
                 )
                 .font(.callout)
             } else {

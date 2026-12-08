@@ -67,7 +67,7 @@ public struct BreakRoutine: Equatable, Sendable {
         }
 
         // Three 30 % steps need at least 4 / 0.3 seconds. Below that, two
-        // 40/60 steps still fit (10 s gives 6 s and 4 s).
+        // 60/40 steps still fit (10 s gives 6 s and 4 s).
         let threeStepMinimum = Self.minStepSeconds / 0.3
         if restSeconds >= threeStepMinimum - 1e-9 {
             return steps(

@@ -4,6 +4,10 @@ import BlinkoCore
 /// Shows and auto-dismisses the nudge overlay. Re-presenting an already visible
 /// nudge restarts the dismissal timer instead of stacking panels.
 final class NudgePresenter {
+    /// Used when auto-dismiss is off ("Never") for a card that a blink cannot
+    /// clear, so the card cannot stay up indefinitely.
+    private static let blinkImmuneFallbackSeconds: Double = 10
+
     private var panel: NudgePanel?
     private var dismissWorkItem: DispatchWorkItem?
     private var stepWorkItems: [DispatchWorkItem] = []
@@ -111,13 +115,19 @@ final class NudgePresenter {
         dismissWorkItem?.cancel()
         dismissWorkItem = nil
 
-        // Zero (the "Never" menu option) leaves the card up until a blink.
-        guard autoDismissSeconds > 0 else { return }
+        // Zero (the "Never" menu option) leaves a blink reminder up until the
+        // user blinks. A posture card ignores blinks, so give it a finite
+        // fallback instead of leaving it up forever.
+        var seconds = autoDismissSeconds
+        if seconds <= 0 {
+            guard currentReason?.dismissesOnBlink == false else { return }
+            seconds = Self.blinkImmuneFallbackSeconds
+        }
 
         let workItem = DispatchWorkItem { [weak self] in
             self?.dismiss()
         }
         dismissWorkItem = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + autoDismissSeconds, execute: workItem)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: workItem)
     }
 }

@@ -109,6 +109,10 @@ final class NudgePanel: NSPanel {
             titleLabel.stringValue = "Blink"
             subtitleLabel.stringValue = "You have blinked less than usual."
             apply(accent: .systemBlue)
+        case .posture:
+            titleLabel.stringValue = "Sit up"
+            subtitleLabel.stringValue = "You're leaning in. Sit back and relax your shoulders."
+            apply(accent: .systemGreen)
         case .eyeBreak:
             let plan = BreakRoutine().plan(restSeconds: restSeconds)
             if eyeBreakStyle == .guided, plan.count > 1, let first = plan.first {

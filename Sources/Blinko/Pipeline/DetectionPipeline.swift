@@ -23,6 +23,9 @@ final class DetectionPipeline {
 
     let detector: BlinkDetector
 
+    /// The configured camera's stable ID, or nil before configuration.
+    var cameraDeviceID: String? { camera?.deviceID }
+
     private let metrics: EyeMetrics
     private let extractor: LandmarkExtractor
     private let processingQueue = DispatchQueue(label: "blinko.detection")

@@ -16,6 +16,23 @@ struct CalibrationCollectorTests {
         #expect(result.sampleCount == 3)
     }
 
+    @Test("PD-10 calibration also captures the face-height median")
+    func faceHeightBaseline() {
+        let collector = CalibrationCollector(minSamples: 3, maxSamples: 10)
+        for (openness, height, centerY) in [
+            (0.30, 0.40, 0.45),
+            (0.31, 0.50, 0.46),
+            (0.29, 0.60, 0.47),
+        ] {
+            collector.add(openness: openness, faceHeight: height, faceCenterY: centerY)
+        }
+
+        let result = collector.finish()
+        #expect(abs((result.faceHeightBaseline ?? 0) - 0.50) < 1e-9)
+        #expect(abs((result.faceCenterYBaseline ?? 0) - 0.46) < 1e-9)
+        #expect(result.faceSampleCount == 3)
+    }
+
     @Test("Too few valid samples is rejected")
     func tooFewSamples() {
         let collector = CalibrationCollector(minSamples: 15)

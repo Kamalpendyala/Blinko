@@ -148,7 +148,9 @@ public final class JSONStore: Store {
             guard aggregate.validSeconds.isFinite, aggregate.validSeconds >= 0 else {
                 throw StoreError.invalidAggregate("valid seconds must be a finite, non-negative number")
             }
-            guard aggregate.blinkCount >= 0, aggregate.nudgeCount >= 0 else {
+            guard aggregate.blinkCount >= 0,
+                  aggregate.nudgeCount >= 0,
+                  aggregate.postureCount >= 0 else {
                 throw StoreError.invalidAggregate("counts must be non-negative")
             }
 

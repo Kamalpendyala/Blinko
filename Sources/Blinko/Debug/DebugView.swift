@@ -24,6 +24,7 @@ struct DebugView: View {
                 metric("No blink", noBlink())
                 metric("Dismiss", dismissText())
                 metric("Nudges", "\(model.nudgeCount)", emphasized: true)
+                metric("Posture", "\(model.postureCount)")
                 Spacer()
                 if model.quietHoursActive {
                     Text("QUIET HOURS")

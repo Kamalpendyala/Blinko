@@ -17,6 +17,9 @@ struct SettingsTests {
         #expect(settings.eyeBreakIntervalSeconds == 1_200)
         #expect(settings.eyeBreakRestSeconds == 20)
         #expect(settings.eyeBreakStyle == .guided)
+        #expect(settings.postureRemindersEnabled == false)
+        #expect(settings.postureSensitivity == .medium)
+        #expect(settings.postureBaselineHeight == nil)
     }
 
     @Test("Adjustable intervals survive a JSON round-trip")
@@ -32,6 +35,11 @@ struct SettingsTests {
         settings.eyeBreakIntervalSeconds = 900
         settings.eyeBreakRestSeconds = 30
         settings.eyeBreakStyle = .simple
+        settings.postureRemindersEnabled = true
+        settings.postureSensitivity = .high
+        settings.postureBaselineHeight = 0.42
+        settings.postureBaselineCenterY = 0.48
+        settings.postureBaselineCameraID = "camera-1"
 
         let data = try JSONEncoder().encode(settings)
         let decoded = try JSONDecoder().decode(Settings.self, from: data)
@@ -44,6 +52,10 @@ struct SettingsTests {
         #expect(decoded.eyeBreakIntervalSeconds == 900)
         #expect(decoded.eyeBreakRestSeconds == 30)
         #expect(decoded.eyeBreakStyle == .simple)
+        #expect(decoded.postureRemindersEnabled)
+        #expect(decoded.postureSensitivity == .high)
+        #expect(decoded.postureBaselineHeight == 0.42)
+        #expect(decoded.postureBaselineCameraID == "camera-1")
     }
 
     @Test("Phase D settings fields survive a JSON round-trip")
@@ -98,6 +110,10 @@ struct SettingsTests {
         #expect(decoded.eyeBreakIntervalSeconds == 1_200)
         #expect(decoded.eyeBreakRestSeconds == 20)
         #expect(decoded.eyeBreakStyle == .guided)
+        #expect(decoded.postureRemindersEnabled == false)
+        #expect(decoded.postureSensitivity == .medium)
+        #expect(decoded.postureBaselineHeight == nil)
+        #expect(decoded.postureBaselineCameraID == nil)
     }
 
     @Test("Invalid values produce field-specific reasons")

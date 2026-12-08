@@ -6,7 +6,8 @@ networking code.
 
 **Current status: Phase 0 (bootstrap) + Phase A (detection prototype) + Phase B
 (reminders) + Phase C (scheduling & power) + Phase D (settings, persistence &
-polish) + Phase E (20-20-20 eye breaks) + Phase G (guided breaks) implemented.** The camera runs in short
+polish) + Phase E (20-20-20 eye breaks) + Phase G (guided breaks) + Phase H
+(posture and distance nudges) implemented.** The camera runs in short
 bursts — 12 s every 60 s by default — and is fully stopped in between, so the
 camera indicator is dark most of the time. Settings, the guided calibration
 baseline and daily aggregate counts persist in a versioned, atomic JSON store.
@@ -14,7 +15,9 @@ Phase E adds a camera-independent 20-minute break timer with a configurable
 look-away card (20 s by default), so eye breaks keep working even when camera
 access is denied. Phase G adds a guided break style: the same rest is split into
 short look-away, blink and relax steps with a slow breathing pulse, while the
-simple static card remains available. After a break the focus timer waits for you to come back: a
+simple static card remains available. Phase H adds an optional posture reminder
+that uses the face size already measured during ordinary sampling — no extra
+camera use — to notice when you lean in or sit too close. After a break the focus timer waits for you to come back: a
 60-second grace period lets you leave, and a full 20 minutes then starts at the
 first sign of presence (camera face, or keyboard/mouse when the camera cannot
 see you). Phase D and Phase E are merged; the manual checks in §“Phase D
@@ -62,6 +65,14 @@ outstanding.
   starts when you are seen again (camera face, or keyboard/mouse as an implicit
   fallback). Time away is never credited, so a break cannot fire at an empty
   desk.
+- **Posture and distance reminders** (off until calibrated): after a guided
+  calibration that also records the normal face height, Blinko compares each
+  burst's median face height with that baseline. Three consecutive close bursts
+  on Medium sensitivity (about 20 % closer), a 10-minute cooldown and a two-per-
+  hour cap keep it gentle. The card is click-through, auto-dismisses like a blink
+  reminder (with auto-dismiss off it falls back to 10 s, since a blink must not
+  clear it), is not dismissed by blinking, and obeys every suppression reason.
+  A baseline captured with a different camera is ignored until you recalibrate.
 - Debug window with live openness trace, baseline/threshold lines, blink count,
   valid-face percentage, smoothed rate, seconds since the last blink, nudge
   count, sampling countdown, current suppression reason, **Sample Now** and
@@ -83,8 +94,8 @@ outstanding.
   Settings; no executable path is persisted.
 - **Delete all data** restores defaults and empties the store (DB-06).
 - Menu bar item (`LSUIElement`), no Dock icon, sandboxed with camera access.
-- 107 unit tests covering EM-01…05, BD-01…10, RE-01…04, NP-01…06, GAP-01…07,
-  SC-01…09, QH-01…05, DB-01…07, EB-01…22 (incl. EB-13b), GB-01…05,
+- 120 unit tests covering EM-01…06, BD-01…10, RE-01…04, NP-01…06, GAP-01…07,
+  SC-01…09, QH-01…05, DB-01…08, EB-01…22 (incl. EB-13b), GB-01…05, PD-01…10,
   calibration, Settings validation/round-trips, CSV round-trip and the clock
   seam.
 
@@ -207,7 +218,7 @@ command line**. Use the menu bar items instead:
 
 ## Settings, persistence and privacy
 
-Open **Settings…** from the menu bar (⌘,). The window has six sections:
+Open **Settings…** from the menu bar (⌘,). The window has seven sections:
 
 - **General** — pause, reminder sound, launch at login, privacy note.
 - **Sampling & Power** — burst length, cadence, idle threshold, low-battery
@@ -216,8 +227,11 @@ Open **Settings…** from the menu bar (⌘,). The window has six sections:
   start/end time pickers).
 - **20-20-20 Breaks** — enable/disable, interval in minutes, rest duration in
   seconds, and simple vs guided style; independent of the camera.
-- **Calibration** — run the guided 5 s baseline capture, see the saved baseline
-  and date.
+- **Posture and distance** — enable/disable posture reminders, choose low,
+  medium or high sensitivity, and see the saved face-height baseline. Off until
+  a calibration captured a face baseline.
+- **Calibration** — run the guided 5 s baseline capture (eyes open, sitting
+  normally), see the saved openness and face-height baselines and the date.
 - **Data & Privacy** — store path, today’s aggregate counts, and **Delete All
   Blinko Data…**.
 
@@ -231,16 +245,18 @@ The store lives at:
 ```
 
 It contains only `schemaVersion`, `settings`, and one row per day with
-`date`, `validSeconds`, `blinkCount` and `nudgeCount`. Writes are atomic
+`date`, `validSeconds`, `blinkCount`, `nudgeCount` and `postureCount`. Writes are atomic
 (temp file + rename) and serialized on one queue, so concurrent writers cannot
 lose updates (DB-04). The current schema is **v2**; v1 files migrate in memory and
 are written back with the version bump only after every migration step succeeds.
 A failed migration leaves the original file intact and the app starts with
 defaults (DB-03). The Phase E eye-break settings (`eyeBreaksEnabled`,
 `eyeBreakIntervalSeconds`, `eyeBreakRestSeconds`) and the Phase G
-`eyeBreakStyle` use the same tolerant `decodeIfPresent` defaults, so no schema
-bump or migration was needed. Eye breaks count toward the existing per-day
-`nudgeCount`; no extra aggregate column is stored.
+`eyeBreakStyle` and the Phase H posture settings use the same tolerant
+`decodeIfPresent` defaults, so no schema bump or migration was needed. Phase H
+adds a `postureCount` aggregate column with a tolerant default of zero for older
+rows; eye breaks still count toward `nudgeCount`, keeping its earlier meaning
+for blink and break cards.
 
 **Single instance (AP-01):** launching a second copy sends the running instance a
 `blinko://settings` URL plus a distributed notification, then quits. The running
@@ -546,6 +562,50 @@ Manual Phase G check:
 8. With two displays, confirm the card is centered on the display under the
    pointer and no CPU stays elevated between step changes.
 
+## Phase H acceptance status
+
+| Item | Status |
+|------|--------|
+| PD-01…08 policy tests (streak, recovery, suppression reset, cooldown, hourly cap, sensitivity, no signal, reconfigure) | ✅ passing |
+| PD-09 accumulator test (median face height/centre Y, invalid frames excluded, cleared per burst) | ✅ passing |
+| PD-10 calibration test (face-height and centre-Y medians captured with openness) | ✅ passing |
+| EM-06 exposes the face box as a distance proxy | ✅ passing |
+| v1 uses distance only; head pitch and slouch are deferred | ✅ face-box height relative to the calibrated baseline |
+| Posture reminders start off until a calibration with a face baseline exists | ✅ toggle disabled without a baseline; default off |
+| A baseline captured with a different camera is ignored | ✅ device ID guard; recalibrate to re-enable |
+| Three consecutive close bursts are required | ✅ `PosturePolicy.burstsRequired = 3` |
+| Cooldown and hourly cap prevent nagging | ✅ 10 min cooldown, two per hour |
+| A good burst or suppression resets the streak | ✅ policy tests |
+| Blink does not dismiss a posture card | ✅ `NudgeReason.dismissesOnBlink` |
+| Posture cards are counted separately from blink/break nudges | ✅ `postureCount` aggregate, tolerant default for old rows |
+| No extra camera use or new timers | ✅ rides on existing bursts and median values |
+| Settings decode stays backward compatible | ✅ `decodeIfPresent` defaults; no schema bump |
+| 120 automated tests in 18 suites | ✅ `swift test` passing |
+
+Manual Phase H check:
+
+1. Open **Settings → Calibration**, sit the way you normally do and click
+   **Calibrate Now (5 s)**. Confirm the saved openness and face-height baselines
+   appear.
+2. Open **Settings → Posture and distance**, enable **Posture reminders** and
+   choose **Medium**; click **Save**.
+3. Lean about 20 % closer to the camera for roughly three minutes of sampling
+   (three 12 s bursts). One **Sit up** card should appear. Sit back and confirm
+   no further card appears inside the 10-minute cooldown.
+4. While the card is visible, blink repeatedly: it must stay up until its normal
+   auto-dismiss timer, not disappear on a blink.
+5. Try **Low**, **Medium** and **High** sensitivity: Low should need a larger
+   lean, High a smaller one. Confirm no more than two posture cards appear in an
+   hour.
+6. Switch to an external webcam or Continuity Camera (or recalibrate with a
+   different device). The old baseline must be ignored rather than reused; the
+   posture card should not fire until you calibrate again.
+7. Pause Blinko, enable quiet hours, or lock the screen: no posture card may
+   appear. A suppressed burst should not leave a stale streak behind.
+8. Check **Settings → Data & Privacy**: today's counts show posture reminders
+   separately from nudges, and the store file contains `postureCount` with no
+   frame or landmark data.
+
 ## Layout
 
 ```text
@@ -659,3 +719,9 @@ inside `Sources/BlinkoCore` (logic) and `Sources/Blinko` (platform glue).
   Core Animation breathing pulse, simple-card fallback, Reduce Motion support,
   start/end system sounds through the existing sound toggle, and GB-01…05
   automated tests. The manual checks below still need to be recorded.
+- **Phase H:** ✅ optional posture reminders from the face height already
+  measured during bursts: a calibrated per-camera baseline, distance-only v1,
+  three-burst streak, cooldown, hourly cap, posture card, separate
+  `postureCount` and PD-01…10 automated tests. The manual checks below still
+  need to be recorded. A future v1.1 can add the vertical-drop slouch signal if
+  recorded sessions prove it stable.

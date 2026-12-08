@@ -417,7 +417,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func recordNudge(reason: NudgeReason) {
         rollAggregateIfNeeded()
-        todayAggregate?.nudgeCount += 1
+        if reason == .posture {
+            todayAggregate?.postureCount += 1
+        } else {
+            todayAggregate?.nudgeCount += 1
+        }
         persistTodayAggregate()
     }
 
@@ -471,7 +475,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch reason {
         case .eyeBreak:
             dismissSeconds = monitor?.settings.eyeBreakRestSeconds ?? 20
-        case .noBlink, .lowRate:
+        case .noBlink, .lowRate, .posture:
             dismissSeconds = monitor?.settings.autoDismissSeconds ?? 2.5
         }
 
@@ -488,6 +492,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .noBlink: log("nudge: no blink for \(Int(monitor?.settings.noBlinkInterval ?? 0)) s")
         case .lowRate: log("nudge: low blink rate")
         case .eyeBreak: log("nudge: 20-20-20 eye break")
+        case .posture: log("nudge: sitting too close")
         }
     }
 

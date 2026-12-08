@@ -189,12 +189,18 @@ struct SettingsView: View {
 
             Text(
                 "Every \(Self.numberText(model.draft.eyeBreakIntervalSeconds / 60)) minutes, "
-                + "Blinko asks you to look at something about 20 feet away for "
+                + "Blinko asks you to rest your eyes for "
                 + "\(Self.numberText(model.draft.eyeBreakRestSeconds)) seconds. "
                 + "This works even when the camera is unavailable."
             )
             .font(.caption)
             .foregroundStyle(.secondary)
+
+            Picker("Break style", selection: $model.draft.eyeBreakStyle) {
+                Text("Simple").tag(EyeBreakStyle.simple)
+                Text("Guided").tag(EyeBreakStyle.guided)
+            }
+            .pickerStyle(.segmented)
 
             LabeledContent("Break every") {
                 HStack(spacing: 6) {

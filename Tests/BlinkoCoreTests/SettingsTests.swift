@@ -16,6 +16,7 @@ struct SettingsTests {
         #expect(settings.eyeBreaksEnabled)
         #expect(settings.eyeBreakIntervalSeconds == 1_200)
         #expect(settings.eyeBreakRestSeconds == 20)
+        #expect(settings.eyeBreakStyle == .guided)
     }
 
     @Test("Adjustable intervals survive a JSON round-trip")
@@ -30,6 +31,7 @@ struct SettingsTests {
         settings.eyeBreaksEnabled = false
         settings.eyeBreakIntervalSeconds = 900
         settings.eyeBreakRestSeconds = 30
+        settings.eyeBreakStyle = .simple
 
         let data = try JSONEncoder().encode(settings)
         let decoded = try JSONDecoder().decode(Settings.self, from: data)
@@ -41,6 +43,7 @@ struct SettingsTests {
         #expect(decoded.eyeBreaksEnabled == false)
         #expect(decoded.eyeBreakIntervalSeconds == 900)
         #expect(decoded.eyeBreakRestSeconds == 30)
+        #expect(decoded.eyeBreakStyle == .simple)
     }
 
     @Test("Phase D settings fields survive a JSON round-trip")
@@ -94,6 +97,7 @@ struct SettingsTests {
         #expect(decoded.eyeBreaksEnabled)
         #expect(decoded.eyeBreakIntervalSeconds == 1_200)
         #expect(decoded.eyeBreakRestSeconds == 20)
+        #expect(decoded.eyeBreakStyle == .guided)
     }
 
     @Test("Invalid values produce field-specific reasons")

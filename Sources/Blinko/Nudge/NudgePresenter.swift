@@ -6,6 +6,7 @@ import BlinkoCore
 final class NudgePresenter {
     private var panel: NudgePanel?
     private var dismissWorkItem: DispatchWorkItem?
+    private var stepWorkItems: [DispatchWorkItem] = []
     private var autoDismissSeconds: Double = 2.5
     private(set) var isVisible = false
     private(set) var currentReason: NudgeReason?
@@ -13,21 +14,27 @@ final class NudgePresenter {
     func present(
         reason: NudgeReason,
         soundEnabled: Bool = false,
-        autoDismissSeconds: Double = 2.5
+        autoDismissSeconds: Double = 2.5,
+        eyeBreakStyle: EyeBreakStyle = .guided
     ) {
         assert(Thread.isMainThread)
 
-        // A new card supersedes any auto-dismiss still pending for the previous
-        // one. Without this, a blink card's timer could hide a break card that
-        // replaced it mid-countdown.
+        // A new card supersedes any auto-dismiss or step transitions still
+        // pending for the previous one. Without this, a blink card's timer
+        // could hide a break card that replaced it mid-countdown.
         dismissWorkItem?.cancel()
         dismissWorkItem = nil
+        cancelStepWorkItems()
 
         let panel = panel ?? NudgePanel()
         self.panel = panel
         self.autoDismissSeconds = autoDismissSeconds
         self.currentReason = reason
-        panel.update(reason: reason, restSeconds: autoDismissSeconds)
+        panel.update(
+            reason: reason,
+            restSeconds: autoDismissSeconds,
+            eyeBreakStyle: eyeBreakStyle
+        )
         panel.positionOnActiveScreen()
         panel.show()
         isVisible = true
@@ -36,12 +43,40 @@ final class NudgePresenter {
             sound.play()
         }
 
+        if reason == .eyeBreak, eyeBreakStyle == .guided {
+            scheduleSteps(for: panel, restSeconds: autoDismissSeconds)
+        }
+
         // Eye breaks are ended by the monitor's rest deadline (which reports
-        // through BlinkMonitor.onEyeBreakCardEnded). Adding a second timer here
-        // would duplicate the countdown and could diverge if the rest duration
-        // changes mid-break.
-        guard reason != .eyeBreak else { return }
+        // through BlinkMonitor.onEyeBreakCardEnded). Adding a second end timer
+        // here would duplicate the countdown and could diverge if the rest
+        // duration changes mid-break.
+        guard !reason.usesMonitorDeadline else { return }
         scheduleAutoDismiss()
+    }
+
+    /// Pre-schedules at most two one-shot step changes. The monitor's rest
+    /// deadline is still the only thing that ends the card.
+    private func scheduleSteps(for panel: NudgePanel, restSeconds: TimeInterval) {
+        let plan = BreakRoutine().plan(restSeconds: restSeconds)
+        guard plan.count > 1 else { return }
+
+        for step in plan.dropFirst() {
+            let item = DispatchWorkItem { [weak self, weak panel] in
+                guard let self, let panel,
+                      self.isVisible, self.currentReason == .eyeBreak else { return }
+                panel.showStep(step)
+            }
+            stepWorkItems.append(item)
+            DispatchQueue.main.asyncAfter(deadline: .now() + step.startOffset, execute: item)
+        }
+    }
+
+    private func cancelStepWorkItems() {
+        for item in stepWorkItems {
+            item.cancel()
+        }
+        stepWorkItems.removeAll()
     }
 
     /// Applies a new duration. If a card is visible, its pending dismissal is
@@ -50,7 +85,7 @@ final class NudgePresenter {
     func setAutoDismissSeconds(_ seconds: Double) {
         assert(Thread.isMainThread)
         autoDismissSeconds = seconds
-        guard isVisible, currentReason != .eyeBreak else { return }
+        guard isVisible, currentReason?.usesMonitorDeadline != true else { return }
         scheduleAutoDismiss()
     }
 
@@ -58,7 +93,7 @@ final class NudgePresenter {
     /// rest timer (or the user) ends a break.
     func dismissOnBlink() {
         assert(Thread.isMainThread)
-        guard currentReason != .eyeBreak else { return }
+        guard currentReason?.dismissesOnBlink == true else { return }
         dismiss()
     }
 
@@ -66,6 +101,7 @@ final class NudgePresenter {
         assert(Thread.isMainThread)
         dismissWorkItem?.cancel()
         dismissWorkItem = nil
+        cancelStepWorkItems()
         isVisible = false
         currentReason = nil
         panel?.hide()

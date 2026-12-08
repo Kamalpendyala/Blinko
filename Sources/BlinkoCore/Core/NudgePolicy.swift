@@ -29,6 +29,18 @@ public enum NudgeReason: Equatable {
     case lowRate
     /// The camera-independent 20-20-20 break timer.
     case eyeBreak
+
+    /// A blink means a blink reminder has done its job, but a break runs for a
+    /// fixed rest and must not be cut short by blinking.
+    public var dismissesOnBlink: Bool {
+        self != .eyeBreak
+    }
+
+    /// Eye breaks end on the monitor's rest deadline. Every other card uses the
+    /// presenter's auto-dismiss timer.
+    public var usesMonitorDeadline: Bool {
+        self == .eyeBreak
+    }
 }
 
 public enum NudgeDecision: Equatable {

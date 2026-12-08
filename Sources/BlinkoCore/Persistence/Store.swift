@@ -79,6 +79,8 @@ public struct Settings: Codable, Equatable {
     public var eyeBreakIntervalSeconds: Double
     /// How long the look-away card stays up (default 20 seconds).
     public var eyeBreakRestSeconds: Double
+    /// Single static card or a short guided routine.
+    public var eyeBreakStyle: EyeBreakStyle
     public var soundEnabled: Bool
     /// Last requested login-item state. `SMAppService` remains the source of
     /// truth; this only remembers what the user asked for across launches.
@@ -100,6 +102,7 @@ public struct Settings: Codable, Equatable {
         eyeBreaksEnabled: Bool = true,
         eyeBreakIntervalSeconds: Double = 20 * 60,
         eyeBreakRestSeconds: Double = 20,
+        eyeBreakStyle: EyeBreakStyle = .guided,
         soundEnabled: Bool = false,
         launchAtLogin: Bool = false,
         calibrationBaseline: Double? = nil,
@@ -116,6 +119,7 @@ public struct Settings: Codable, Equatable {
         self.eyeBreaksEnabled = eyeBreaksEnabled
         self.eyeBreakIntervalSeconds = eyeBreakIntervalSeconds
         self.eyeBreakRestSeconds = eyeBreakRestSeconds
+        self.eyeBreakStyle = eyeBreakStyle
         self.soundEnabled = soundEnabled
         self.launchAtLogin = launchAtLogin
         self.calibrationBaseline = calibrationBaseline
@@ -150,6 +154,8 @@ public struct Settings: Codable, Equatable {
             Double.self,
             forKey: .eyeBreakRestSeconds
         ) ?? defaults.eyeBreakRestSeconds
+        eyeBreakStyle = try container.decodeIfPresent(EyeBreakStyle.self, forKey: .eyeBreakStyle)
+            ?? defaults.eyeBreakStyle
         soundEnabled = try container.decodeIfPresent(Bool.self, forKey: .soundEnabled)
             ?? defaults.soundEnabled
         launchAtLogin = try container.decodeIfPresent(Bool.self, forKey: .launchAtLogin)

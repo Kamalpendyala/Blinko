@@ -78,10 +78,11 @@ final class BlinkMonitor {
     var onError: ((FrameSourceError) -> Void)?
     /// Called when the system suspends sampling (sleep, lock, session switch).
     var onSystemSuspend: (() -> Void)?
-    /// Called when a 20-20-20 card should be hidden: its rest ended normally,
-    /// or the cadence was abandoned (pause, stop, system suspend, disabled).
-    /// Lets the presenter avoid owning a second timer for the same interval.
-    var onEyeBreakCardEnded: (() -> Void)?
+    /// Called when a 20-20-20 card should be hidden. `completed` is true when
+    /// the rest ran to its deadline, false when the cadence was abandoned
+    /// (pause, stop, system suspend, disabled). Lets the presenter avoid
+    /// owning a second timer for the same interval.
+    var onEyeBreakCardEnded: ((_ completed: Bool) -> Void)?
     /// Called whenever a setting changes, so the app can persist it.
     var onSettingsChanged: ((Settings) -> Void)?
     /// Called after a completed burst with aggregate-only values.
@@ -906,7 +907,7 @@ final class BlinkMonitor {
     /// outlive the rest now that the presenter owns no timer for it.
     private func abandonEyeBreakRestIfNeeded() {
         guard eyeBreakTimer.isResting else { return }
-        onEyeBreakCardEnded?()
+        onEyeBreakCardEnded?(false)
     }
 
     private func eyeBreakHeartbeat() {
@@ -926,7 +927,7 @@ final class BlinkMonitor {
             // monitor's rest deadline is the single source of truth. The card
             // is hidden even if the user has left; the focus timer stays
             // stopped until they are seen again.
-            onEyeBreakCardEnded?()
+            onEyeBreakCardEnded?(true)
             setStatus("Eye break over — waiting for you to return.")
         case .resumeFocus:
             setStatus("Next 20-20-20 break in \(Int(settings.eyeBreakIntervalSeconds / 60)) min.")
